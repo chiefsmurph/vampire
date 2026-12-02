@@ -142,7 +142,9 @@ test('reconcile: fallback fills are tagged, not flagged as missed; open alert no
 test('alpaca guard: submit() still refuses non-auction tif; submitFallback builds only the two allowed shapes', async () => {
   const sent = [];
   const a = new Alpaca({ key: 'k', secret: 's', fetchImpl: async (u, i) => { sent.push(JSON.parse(i.body)); return { ok: true, text: async () => '{"id":"x"}' }; } });
-  await assert.rejects(() => a.submit({ symbol: 'SPY', qty: 1, side: 'buy', tif: 'day', clientId: 'c' }), /non-auction/);
+  const live = new Alpaca({ key: 'k', secret: 's', mode: 'live', fetchImpl: async () => ({ ok: true, text: async () => '{}' }) });
+  await assert.rejects(() => live.submit({ symbol: 'SPY', qty: 1, side: 'buy', tif: 'day', clientId: 'c' }), /non-auction/);
+  await assert.rejects(() => a.submit({ symbol: 'SPY', qty: 1, side: 'buy', tif: 'gtc', clientId: 'c' }), /non-auction/);
   await a.submitFallback({ symbol: 'SPY', qty: 5, side: 'buy', kind: 'ah-limit', limitPrice: 100.3, clientId: 'c1' });
   await a.submitFallback({ symbol: 'SPY', qty: 5, side: 'buy', kind: 'open-market', clientId: 'c2' });
   assert.deepEqual([sent[0].type, sent[0].time_in_force, sent[0].extended_hours, sent[0].limit_price], ['limit', 'day', true, '100.30']);

@@ -54,7 +54,7 @@ async function main() {
     for (const n of names) {
       const r = phase.startsWith('reconcile') ? await reconcilePhase(ctx, n, phase) : phase.startsWith('fallback') ? await runFallback(ctx, n, phase, { confirmLive: flag('confirm-live') }) : await runPhase(ctx, n, phase, { force: flag('force'), confirmLive: flag('confirm-live') });
       results.push(r);
-      console.log(JSON.stringify({ account: n, phase, status: r.status, reason: r.reason, kind: r.kind, error: r.error, orders: r.orders?.map((o) => `${o.side} ${o.qty} ${o.symbol} ${o.tif} ${o.status}`) }));
+      console.log(JSON.stringify({ account: n, phase, status: r.status, reason: r.reason, kind: r.kind, error: r.error, orders: r.orders?.map((o) => `${o.side} ${o.qty} ${o.symbol} ${o.tif || o.kind} ${o.status}`) }));
     }
     process.exit(results.some((r) => r.status === 'error') ? 2 : 0);
   }

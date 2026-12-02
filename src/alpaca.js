@@ -33,7 +33,8 @@ export class Alpaca {
   calendar(start, end) { return this.#req(this.base, '/v2/calendar', { query: { start, end } }); }
   async submit({ symbol, qty, side, tif, clientId }) {
     if (!Number.isInteger(qty) || qty < 1) throw new Error(`auction orders need whole shares, got ${qty}`);
-    if (!['opg', 'cls'].includes(tif)) throw new Error(`refusing non-auction tif ${tif}`); // never market/limit outside the auctions
+    // never market/limit outside the auctions -- except tif 'day' market orders on a PAPER account (config execution:'market')
+    if (!['opg', 'cls'].includes(tif) && !(tif === 'day' && this.mode === 'paper')) throw new Error(`refusing non-auction tif ${tif} (${this.mode})`);
     try {
       return await this.#req(this.base, '/v2/orders', { method: 'POST', body: { symbol, qty: String(qty), side, type: 'market', time_in_force: tif, client_order_id: clientId } });
     } catch (e) {

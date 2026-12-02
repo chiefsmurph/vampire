@@ -32,6 +32,8 @@ export function validateConfig(cfg) {
     if (!cfg.variants[a.variant]) err(`account ${n}: unknown variant ${a.variant}`);
     if (!['dry', 'paper', 'live'].includes(a.mode)) err(`account ${n}: mode must be dry|paper|live`);
     if (a.mode !== 'dry' && !(a.keyEnv && a.secretEnv)) err(`account ${n}: keyEnv/secretEnv required`);
+    if (a.execution != null && !['auction', 'market'].includes(a.execution)) err(`account ${n}: execution must be auction|market`);
+    if (a.execution === 'market' && a.mode === 'live') err(`account ${n}: execution 'market' is paper-only; live uses the auctions`);
   }
   return cfg;
 }

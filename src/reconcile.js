@@ -88,7 +88,7 @@ async function collectFills(ctx, broker, accountName, date, phases) {
     if (phases && !phases.includes(ph)) continue;
     const fallback = FALLBACK_TAGS.includes(ph);
     const bar = await ctx.data.officialBar(o.symbol, date);
-    const official = bar ? ((fallback ? ph === 'fbopen' : o.time_in_force === 'opg') ? bar.o : bar.c) : null;
+    const official = bar ? ((fallback ? ph === 'fbopen' : ph === 'morning') ? bar.o : bar.c) : null;
     const fill = o.filled_avg_price ? Number(o.filled_avg_price) : null;
     fills.push({ ...(fallback ? { fallback: true, leg: ph === 'fbopen' ? 'fallback-open' : 'fallback-ah' } : {}), symbol: o.symbol, side: o.side, tif: o.time_in_force, qty: Number(o.qty), filledQty: Number(o.filled_qty || 0), status: o.status, fill, official, officialSource: bar?.source ?? null, slipBp: slippageBp(o.side, fill, official) });
   }

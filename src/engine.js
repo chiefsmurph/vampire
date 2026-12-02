@@ -101,7 +101,8 @@ export async function runPhase(ctx, accountName, phase, opts = {}) {
   const broker = ctx.broker(accountName);
   let row;
   try { row = await getCalendarRow(ctx, broker, acct.mode, today); } catch (e) { return fail('calendar-unhealthy', e); }
-  const win = checkWindow(phase, now, row);
+  const execution = acct.execution || 'auction';
+  const win = checkWindow(phase, now, row, execution);
   if (!win.ok && !opts.force) {
     if (win.reason === 'late' && !state.phases[today]?.[phase]?.ok) return fail('missed-window', new Error(`cutoff passed at ${win.deadline.toISOString()}; nothing submitted`));
     return finish('skipped', { reason: win.reason });
@@ -128,6 +129,8 @@ export async function runPhase(ctx, accountName, phase, opts = {}) {
     const plan = planPhase({ phase, legs: cfg.legs, variant, equity, positions, queued, prices, flags, maxTargetPct: cfg.maxTargetPct, dayNotional: cfg.dayNotional });
     out.notes.push(...plan.notes); out.targetPct = plan.targetPct;
     let failed = 0;
+    // Paper 'market' execution: same orders, sent as plain market DAY orders at the bell (Alpaca paper drops most auction orders).
+    if (execution === 'market') for (const o of plan.orders) o.tif = 'day';
     for (const o of plan.orders) {
       const id = clientId(accountName, today, phase, o.symbol, o.side);
       const rec = { ...o, clientId: id, ref: prices[o.symbol] };

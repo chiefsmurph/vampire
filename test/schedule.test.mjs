@@ -56,3 +56,16 @@ test('window edges: submit window is [target-2min, deadline)', () => {
   assert.equal(checkWindow('afternoon', etInstant('2026-11-16', '15:49'), r).ok, true);
   assert.equal(checkWindow('afternoon', etInstant('2026-11-16', '15:50'), r).reason, 'late');
 });
+
+test('market execution windows: morning [open, open+10), afternoon [close-1, close), half days shift', () => {
+  const r = row('2026-11-16'), h = row('2026-11-27');
+  const ck = (ph, d, t, rr) => checkWindow(ph, etInstant(d, t), rr, 'market');
+  assert.equal(ck('morning', '2026-11-16', '09:29', r).reason, 'early');
+  assert.equal(ck('morning', '2026-11-16', '09:30', r).ok, true);
+  assert.equal(ck('morning', '2026-11-16', '09:40', r).reason, 'late');
+  assert.equal(ck('afternoon', '2026-11-16', '15:58', r).reason, 'early');
+  assert.equal(ck('afternoon', '2026-11-16', '15:59', r).ok, true);
+  assert.equal(ck('afternoon', '2026-11-16', '16:00', r).reason, 'late');
+  assert.equal(ck('afternoon', '2026-11-27', '12:59', h).ok, true);
+  assert.equal(ck('afternoon', '2026-11-27', '13:00', h).reason, 'late');
+});

@@ -113,3 +113,21 @@ test('stale market data aborts the run with an alert', async () => {
   const r = await runPhase(ctx, 'acct-base', 'morning');
   assert.equal(r.status, 'error'); assert.match(r.error, /stale|no bars|no reference/i); assert.equal(ctx.alerts.length, 1);
 });
+
+test('paper execution "market": orders go out as market DAY orders at the bell, auction windows skip', async () => {
+  const ctx = testCtx({ mode: 'paper', at: '2026-11-16T09:20' });
+  for (const a of Object.values(ctx.cfg.accounts)) a.execution = 'market';
+  const early = await runPhase(ctx, 'acct-full', 'morning');
+  assert.equal(early.status, 'skipped'); assert.equal(early.reason, 'early'); assert.equal(ctx.fb.submits.length, 0);
+  ctx.setNow('2026-11-16', '09:30');
+  const m = await runPhase(ctx, 'acct-full', 'morning');
+  assert.equal(m.status, 'ok'); assert.deepEqual(ctx.fb.submits.map((s) => [s.symbol, s.tif]), [['SH', 'day']]);
+  assert.match(ctx.fb.submits[0].clientId, /-morning-SH-buy$/);
+  ctx.setNow('2026-11-16', '15:45');
+  assert.equal((await runPhase(ctx, 'acct-base', 'afternoon')).reason, 'early');
+  ctx.setNow('2026-11-16', '15:59');
+  const a = await runPhase(ctx, 'acct-base', 'afternoon');
+  assert.equal(a.status, 'ok'); assert.equal(ctx.fb.submits.at(-1).tif, 'day'); assert.equal(ctx.fb.submits.at(-1).symbol, 'SPY');
+  ctx.setNow('2026-11-16', '16:00');
+  assert.equal((await runPhase(ctx, 'acct-full', 'afternoon')).kind, 'missed-window');
+});

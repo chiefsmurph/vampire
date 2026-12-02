@@ -67,3 +67,11 @@ test('sma + legSignal: decision price stands in for today\'s close', () => {
   assert.equal(legSignal(closes, 5, 110).sma, 108); // last five of ...109,110
   assert.equal(legSignal(closes, 50).on, false);         // not enough history: stay in cash
 });
+
+test('config: execution market is paper-only', async () => {
+  const { validateConfig } = await import('../src/config.js');
+  const base = { legs: [{ name: 'A', signal: 'SPY', night: 'SPY', weight: 1 }], maLength: 5, variants: { v: {} } };
+  assert.throws(() => validateConfig({ ...base, accounts: { x: { variant: 'v', mode: 'live', keyEnv: 'K', secretEnv: 'S', execution: 'market' } } }), /paper-only/);
+  assert.throws(() => validateConfig({ ...base, accounts: { x: { variant: 'v', mode: 'paper', keyEnv: 'K', secretEnv: 'S', execution: 'moo' } } }), /auction\|market/);
+  validateConfig({ ...base, accounts: { x: { variant: 'v', mode: 'paper', keyEnv: 'K', secretEnv: 'S', execution: 'market' } } });
+});

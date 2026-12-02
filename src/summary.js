@@ -29,7 +29,7 @@ export function legStatus(bars, ma, idx = bars.length - 1) {
 }
 
 function describeFill(f) {
-  const kind = f.fallback ? 'FALLBACK' : f.tif === 'opg' ? 'open auction' : f.tif === 'cls' ? 'close auction' : f.tif;
+  const kind = f.fallback ? 'FALLBACK' : f.tif === 'opg' ? 'open auction' : f.tif === 'cls' ? 'close auction' : f.tif === 'day' ? 'market at the bell' : f.tif;
   const px = f.fill != null ? ` @${f.fill}${f.slipBp != null ? ` (${sgn(f.slipBp, 1)}bp)` : ''}` : '';
   return `${f.side} ${f.filledQty}/${f.qty} ${f.symbol} ${kind}${px}${f.filledQty < f.qty ? ` [${f.status}]` : ''}`;
 }
