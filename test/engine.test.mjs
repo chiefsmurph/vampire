@@ -131,3 +131,49 @@ test('paper execution "market": orders go out as market DAY orders at the bell, 
   ctx.setNow('2026-11-16', '16:00');
   assert.equal((await runPhase(ctx, 'acct-full', 'afternoon')).kind, 'missed-window');
 });
+
+// --- sells-first for market execution (2026-12-04 bug: buys hit before sells filled -> 403 insufficient buying power)
+class BPBroker extends FakeBroker {
+  constructor(o) { super(o); this.polls = 0; this.fillAfter = 3; this.log = []; }
+  async orders() { this.polls++; if (this.polls > this.fillAfter) for (const r of this.orderList) if (r.side === 'sell') r.status = 'filled'; return this.orderList; }
+  async submit(o) {
+    if (o.side === 'buy' && this.orderList.some((r) => r.side === 'sell' && r.status !== 'filled')) { this.log.push('buy-rejected'); throw new Error('insufficient buying power'); }
+    this.log.push(o.side); return super.submit(o);
+  }
+}
+const swapCtx = (broker) => {
+  const ctx = testCtx({ mode: 'paper', at: '2026-11-16T09:30', broker });
+  for (const a of Object.values(ctx.cfg.accounts)) a.execution = 'market';
+  broker.posList = [{ symbol: 'SPY', qty: 50 }];
+  return ctx;
+};
+
+test('market execution: sells go first, buys wait for the sell fills, then succeed', async () => {
+  const b = new BPBroker(); const ctx = swapCtx(b);
+  const r = await runPhase(ctx, 'acct-full', 'morning');
+  assert.equal(r.status, 'ok'); assert.deepEqual(b.log, ['sell', 'buy']);
+  assert.equal(r.sellWait.filled, true); assert.ok(ctx.sleepCalls >= 1); assert.equal(ctx.alerts.length, 0);
+});
+
+test('market execution: sells never fill -> waits ~30 s (15 polls) then submits buys anyway, error + no alert', async () => {
+  const b = new BPBroker(); b.fillAfter = 1e9; const ctx = swapCtx(b);
+  const r = await runPhase(ctx, 'acct-full', 'morning');
+  assert.deepEqual(b.log, ['sell', 'buy-rejected']); assert.equal(r.sellWait.filled, false); assert.equal(r.sellWait.waitedMs, 30000);
+  assert.equal(r.status, 'error'); assert.equal(ctx.alerts.length, 0);
+  assert.match(r.notes.join(' '), /alert suppressed/);
+});
+
+test('market execution: a buy failure unrelated to buying power still alerts', async () => {
+  const b = new BPBroker(); const ctx = swapCtx(b);
+  const orig = b.submit.bind(b); b.submit = async (o) => { if (o.side === 'buy') throw new Error('asset not tradable'); return orig(o); };
+  const r = await runPhase(ctx, 'acct-full', 'morning');
+  assert.equal(r.status, 'error'); assert.equal(ctx.alerts.length, 1);
+});
+
+test('auction execution is unchanged: no waiting, plan order kept', async () => {
+  const b = new BPBroker(); b.fillAfter = 1e9;
+  const ctx = testCtx({ mode: 'paper', at: '2026-11-16T09:20', broker: b }); b.posList = [{ symbol: 'SPY', qty: 50 }];
+  b.submit = FakeBroker.prototype.submit.bind(b);
+  const r = await runPhase(ctx, 'acct-full', 'morning');
+  assert.equal(r.status, 'ok'); assert.equal(ctx.sleepCalls, 0); assert.equal(r.sellWait, undefined);
+});

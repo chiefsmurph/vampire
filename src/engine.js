@@ -5,12 +5,34 @@ import { assertModeAllowed } from './config.js';
 import { builtinCalendar } from './nyse.js';
 import { legSignal } from './signal.js';
 import { clientId, planPhase, SafetyError } from './plan.js';
-import { addDays, etParts } from './time.js';
+import { addDays, etInstant, etParts } from './time.js';
 
 const ORDER_PHASES = ['morning', 'afternoon'];
 const PHASE_RANK = { morning: 0, afternoon: 1 };
 
 export const stateFile = (acct) => `state-${acct}.json`;
+const TERMINAL = new Set(['filled', 'canceled', 'expired', 'rejected', 'done_for_day', 'replaced']);
+const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const dayStart = (today) => etInstant(today, '00:00').toISOString();
+async function pendingSells(broker, prefix, today) {
+  const all = await broker.orders({ status: 'all', after: dayStart(today) });
+  return all.filter((o) => (o.client_order_id || '').startsWith(prefix) && o.side === 'sell' && !TERMINAL.has(o.status));
+}
+/** Poll until every order id is terminal or maxMs elapses (default 30 s, every 2 s). Returns {filled, waitedMs}; never throws. */
+export async function waitForFills(ctx, broker, clientIds, today, { maxMs = 30000, everyMs = 2000 } = {}) {
+  const sleep = ctx.sleep || realSleep;
+  const want = new Set(clientIds);
+  let waitedMs = 0;
+  for (;;) {
+    try {
+      const all = await broker.orders({ status: 'all', after: dayStart(today) });
+      const mine = all.filter((o) => want.has(o.client_order_id));
+      if (mine.length >= want.size && mine.every((o) => TERMINAL.has(o.status))) return { filled: true, waitedMs };
+    } catch { /* keep polling */ }
+    if (waitedMs >= maxMs) return { filled: false, waitedMs };
+    await sleep(everyMs); waitedMs += everyMs;
+  }
+}
 export const loadState = (store, acct) => store.readJson(stateFile(acct), null) || { phases: {}, ledger: [], dry: {}, twin: null, alerts: {} };
 
 /** Calendar row for `date` (null = closed). Alpaca when a broker exists; built-in NYSE rules only in dry mode (warned). */
@@ -131,7 +153,15 @@ export async function runPhase(ctx, accountName, phase, opts = {}) {
     let failed = 0;
     // Paper 'market' execution: same orders, sent as plain market DAY orders at the bell (Alpaca paper drops most auction orders).
     if (execution === 'market') for (const o of plan.orders) o.tif = 'day';
-    for (const o of plan.orders) {
+    // Market execution: sells first, wait (<=30 s) for them to fill so the buys have the buying power, then buys.
+    const ordered = execution === 'market' && acct.mode !== 'dry' ? [...plan.orders.filter((o) => o.side === 'sell'), ...plan.orders.filter((o) => o.side !== 'sell')] : plan.orders;
+    let waited = false;
+    for (const o of ordered) {
+      if (!waited && execution === 'market' && acct.mode !== 'dry' && o.side !== 'sell') {
+        waited = true;
+        const sellIds = out.orders.filter((r) => r.side === 'sell' && r.status !== 'failed').map((r) => r.clientId);
+        if (sellIds.length) out.sellWait = await waitForFills(ctx, broker, sellIds, today);
+      }
       const id = clientId(accountName, today, phase, o.symbol, o.side);
       const rec = { ...o, clientId: id, ref: prices[o.symbol] };
       if (acct.mode === 'dry') {
@@ -145,6 +175,12 @@ export async function runPhase(ctx, accountName, phase, opts = {}) {
     }
     // Decisions are kept for reconciliation (signal-flip detection).
     ctx.store.appendJsonl(`decisions-${acct.variant}.jsonl`, { date: today, phase, account: accountName, at: out.at, legs: flags });
+    let expected = false;
+    if (failed && execution === 'market' && acct.mode !== 'dry' && out.orders.filter((o) => o.status === 'failed').every((o) => o.side === 'buy' && /insufficient buying power/i.test(o.error || ''))) {
+      try { expected = (await pendingSells(broker, `vamp-${accountName}-${today}-${phase}-`, today)).length > 0; } catch { /* alert as usual */ }
+      if (expected) out.notes.push('buys rejected for buying power while same-phase sells are still open; alert suppressed, retry cron will cover it');
+    }
+    if (failed && expected) return finish('error', { kind: 'submit' });
     if (failed) { await alertOnce(ctx, state, `${today}:${phase}:submit`, `VAMPIRE ORDER FAILURE ${tag}`, out.orders.filter((o) => o.status === 'failed').map((o) => `${o.side} ${o.qty} ${o.symbol} ${o.tif}: ${o.error}`).join('\n')); return finish('error', { kind: 'submit' }); }
     (state.phases[today] ||= {})[phase] = { ok: true, at: out.at, orders: out.orders.length };
     return finish('ok');

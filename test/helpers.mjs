@@ -58,6 +58,7 @@ export function testCtx({ mode = 'dry', at = '2026-11-16T09:20', slope = 0.15, d
   const ctx = makeCtx({ dir: EXAMPLES, store, env: {}, alert: async (s, b) => alerts.push({ s, b }), warn: () => {} });
   ctx.now = () => etInstant(date, hhmm);
   ctx.alerts = alerts;
+  ctx.sleepCalls = 0; ctx.sleep = async () => { ctx.sleepCalls++; };
   const map = { SPY: series(500, slope), SH: series(30, -slope / 20, { o: 0.02, wobble: 0.01 }) };
   ctx.data = data || new FakeData(map);
   ctx.data.today = date;
