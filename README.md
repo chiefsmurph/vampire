@@ -21,6 +21,16 @@ market-on-open (`opg`) or market-on-close (`cls`) order, so every fill can be ch
 The example config is a plain 1x SPY + 200-day SMA strategy. Real parameters live in a separate private repo that the
 engine loads from `PRIVATE_DIR` (default `../vampire-private`, falling back to `examples/`).
 
+## Example backtest
+![Example backtest: strategy vs buy-and-hold SPY, with drawdowns](docs/example-backtest.png)
+
+The public example config (1x SPY overnight, inverse day leg, 200-day SMA gate) against buy-and-hold SPY on the same
+adjusted-close data: growth of $10,000 on a log axis, with drawdowns below. Reproduce it (needs yfinance, pandas, matplotlib):
+```
+python3 backtest/backtest.py --tickers SPY --leverage 1 --ma 200 --day-short 1 --start 2005-01-01 --plot docs/example-backtest.png
+```
+Hypothetical backtest of the public example config. No costs, taxes or fees. Not investment advice.
+
 ## What it does
 - **Phases** (all times ET, derived from the Alpaca calendar, never hard-coded; half days shift automatically):
   - `morning` (~09:20, opg cutoff 09:28): sell the night ETF at the open, buy the day ETF at the open if the leg is on.

@@ -79,6 +79,45 @@ def stats(eq, trading_days=252):
     return out
 
 
+def plot(eq, frames, a, st):
+    """Strategy vs buy-and-hold of the first ticker (same adjusted-close data, same dates)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    t = a.tickers.split(",")[0]
+    px = frames[t]["Close"].reindex(eq.index).dropna()
+    bh = px / px.iloc[0]
+    eqs = eq.reindex(bh.index)
+    eqs = eqs / eqs.iloc[0]
+    def cd(s):
+        yrs = (s.index[-1] - s.index[0]).days / 365.25
+        return (s.iloc[-1] ** (1 / yrs) - 1) * 100, ((s / s.cummax() - 1).min()) * 100
+    sc, sd = cd(eqs)
+    bc, bd = cd(bh)
+    c1, c2 = "#1f5fbf", "#8a8f98"
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(12, 7), dpi=100, sharex=True,
+                                   gridspec_kw={"height_ratios": [3, 1.3]}, facecolor="white")
+    ax1.plot(eqs.index, 10000 * eqs, color=c1, lw=1.6, label=f"Strategy: CAGR {sc:.1f}%, max drawdown {sd:.1f}%")
+    ax1.plot(bh.index, 10000 * bh, color=c2, lw=1.4, label=f"Buy and hold {t}: CAGR {bc:.1f}%, max drawdown {bd:.1f}%")
+    ax1.set_yscale("log")
+    ax1.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v:,.0f}"))
+    ax1.set_ylabel("Growth of $10,000 (log)")
+    ax1.legend(loc="upper left", frameon=False)
+    ax1.set_title(f"vampire example config: 1x {t}, {a.ma}-day SMA (hypothetical backtest)", loc="left", fontsize=13)
+    ax2.fill_between(eqs.index, 100 * (eqs / eqs.cummax() - 1), 0, color=c1, alpha=0.45, lw=0)
+    ax2.plot(bh.index, 100 * (bh / bh.cummax() - 1), color=c2, lw=1)
+    ax2.set_ylabel("Drawdown (%)")
+    for ax in (ax1, ax2):
+        ax.grid(alpha=0.25)
+        for sp in ("top", "right"):
+            ax.spines[sp].set_visible(False)
+    fig.text(0.01, 0.01, f"Hypothetical backtest of the public example config. No costs, taxes or fees. Not investment advice.  "
+             f"{st['start']} to {st['end']}.", fontsize=8, color="#555")
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    fig.savefig(a.plot, facecolor="white")
+    print(f"plot -> {a.plot}\nstrategy CAGR {sc:.2f}% maxDD {sd:.2f}% | buy&hold CAGR {bc:.2f}% maxDD {bd:.2f}%")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--tickers", required=True, help="comma list; each is an equal-weight leg and its own signal")
@@ -89,10 +128,13 @@ def main(argv=None):
     p.add_argument("--start", default="2005-01-01")
     p.add_argument("--end", default=pd.Timestamp.today().strftime("%Y-%m-%d"))
     p.add_argument("--json", action="store_true")
+    p.add_argument("--plot", metavar="PATH", help="write a PNG: equity vs buy-and-hold (log) and drawdowns; needs matplotlib")
     a = p.parse_args(argv)
     frames = load(a.tickers.split(","), a.start, a.end, a.ma)
     eq = simulate(frames, a.leverage, a.ma, a.day_short, a.start, a.end, a.drag_pct)
     st = stats(eq)
+    if a.plot:
+        plot(eq, frames, a, st)
     if a.json:
         print(json.dumps(st))
     else:
