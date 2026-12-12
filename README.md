@@ -18,13 +18,18 @@ market-on-open (`opg`) or market-on-close (`cls`) order, so every fill can be ch
 - 🛑 Kill switch · 105% book cap · auction orders only · explicit `dry → paper → live` gates
 - 🔒 Public engine, private strategy: real parameters live in a separate repo, enforced by a pre-push guard
 
-The example config is a plain 1x SPY + 200-day SMA strategy. Real parameters live in a separate private repo that the
-engine loads from `PRIVATE_DIR` (default `../vampire-private`, falling back to `examples/`).
+The example config is a deliberately plain baseline (1x SPY, 200-day SMA) so the engine can be tested without revealing
+anything. The strategy we actually run uses its own private settings, which aren't published. Real parameters live in a
+separate private repo that the engine loads from `PRIVATE_DIR` (default `../vampire-private`, falling back to `examples/`).
 
-## Example backtest
-![Example backtest: strategy vs buy-and-hold SPY, with drawdowns](docs/example-backtest.png)
+## Example backtest (baseline config)
+This is a deliberately simple baseline, not the strategy we run. The engine is built so you run your own settings
+(tickers, leverage, MA length, day-short size) through a private config; ours is not published and no performance
+claims are made for it.
 
-The public example config (1x SPY overnight, inverse day leg, 200-day SMA gate) against buy-and-hold SPY on the same
+![Baseline example backtest: strategy vs buy-and-hold SPY, with drawdowns](docs/example-backtest.png)
+
+The public baseline example config (1x SPY overnight, inverse day leg, 200-day SMA gate) against buy-and-hold SPY on the same
 adjusted-close data: growth of $10,000 on a log axis, with drawdowns below. Reproduce it (needs yfinance, pandas, matplotlib):
 ```
 python3 backtest/backtest.py --tickers SPY --leverage 1 --ma 200 --day-short 1 --start 2005-01-01 --plot docs/example-backtest.png

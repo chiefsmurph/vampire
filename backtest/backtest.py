@@ -103,7 +103,7 @@ def plot(eq, frames, a, st):
     ax1.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v:,.0f}"))
     ax1.set_ylabel("Growth of $10,000 (log)")
     ax1.legend(loc="upper left", frameon=False)
-    ax1.set_title(f"vampire example config: 1x {t}, {a.ma}-day SMA (hypothetical backtest)", loc="left", fontsize=13)
+    ax1.set_title(f"vampire baseline example: 1x {t}, {a.ma}-day SMA (hypothetical backtest)", loc="left", fontsize=13)
     ax2.fill_between(eqs.index, 100 * (eqs / eqs.cummax() - 1), 0, color=c1, alpha=0.45, lw=0)
     ax2.plot(bh.index, 100 * (bh / bh.cummax() - 1), color=c2, lw=1)
     ax2.set_ylabel("Drawdown (%)")
